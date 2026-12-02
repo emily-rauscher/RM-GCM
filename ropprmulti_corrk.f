@@ -31,7 +31,8 @@
 !
       use corrkmodule, only : MINWNOSTEL, CLOUD_A, CLOUD_G, CLOUD_KEXT
       use tracerclds, only : ADYE, KSLOTRAD, ISPRAD, LDYERAD,
-     &                       QDYECOL, L1COLRT
+     &                       QDYECOL
+      use runopts, only : L1COLRT
 C     Cloud/haze optical tables
 C     (the cloud settings come through rcommons.h).
       use cloudtables

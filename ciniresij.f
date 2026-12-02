@@ -2,6 +2,7 @@ C*************************************************************
 C               SUBROUTINE INIRESIJ                                       
 C*************************************************************            
       SUBROUTINE INIRESIJ                                                 
+      use runopts, only : LTFRCEDDY
 C                                                                         
 C     Sets up restoration variables and arrays. Sets NAMELIST             
 C     variables to their default settings, then reads NAMELIST            
@@ -76,7 +77,7 @@ C
       DIMENSION RESTIM(NL)                                                
 C                                                                         
       NAMELIST/INPRSIJ/ TFRC,RESTIM,RESTTT,REDTEP,DTNS,DTEP,ALR,                        
-     +                  DTTRP,ZTROP,TGR,YRLEN                             
+     +                  DTTRP,ZTROP,TGR,YRLEN,LTFRCEDDY
 C                                                                         
       TFRC(NL)=0.1                                                         
       DO 19 L=1,NL-1                                                      
@@ -95,6 +96,7 @@ C
       ZTROP=12.0E03                                                       
       TGR=288.                                                            
       YRLEN=0.                                                            
+      LTFRCEDDY=.FALSE.
 C                                                                         
 C      write(*,*) 'reading fort.7 in iniresij'
       READ(7,INPRSIJ)                                                    

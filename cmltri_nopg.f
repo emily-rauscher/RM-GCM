@@ -6,13 +6,13 @@
 
       SUBROUTINE IGCM3_SUB
       use tracerclds, only : NDYERAD, KSLOTRAD, LDYERAD, TRAG_forrad,
-     &                       QDYE, LBENCH, L1COLRT, T1COL
+     &                       QDYE
       use dyegrid, only : DYE_START, DYEADV, DYE_RSWRITE
 C     Cloud settings (zeroed below when AEROSOLS=F).
       use cloudsettings, only : PI0AERSW, ASYMSW, EXTFACTLW, PI0AERLW,
      &                          ASYMLW
-C     Snapshot counts (fort.7 NSNAPORB, NSNAPRUN).
-      use outputopts, only : NSNAPORB, NSNAPRUN
+C     Run-wide options: snapshot counts, benchmark and single-column modes.
+      use runopts, only : NSNAPORB, NSNAPRUN, LBENCH, L1COLRT, T1COL
 C!$ use omp_lib
 C**********************************************************************
 C                    IGCM3_1

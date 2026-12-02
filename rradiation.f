@@ -315,7 +315,8 @@ C             SUBROUTINE RADIATION_ALLLATS
 C**********************************************************
       SUBROUTINE RADIATION_ALLLATS()
       use tracerclds, only : LDYERAD, TRAG_forrad, QDYECOL, KDYEMODE,
-     &                       FCONDYE, L1COLRT, T1COL, NDYERAD
+     &                       FCONDYE, NDYERAD
+      use runopts, only : L1COLRT, T1COL
 C     Cloud settings
       use cloudsettings, only : AEROSOLMODEL, TAUAEROSOL, AEROPROF
 C     Parallelized over all JG*MG columns simultaneously.

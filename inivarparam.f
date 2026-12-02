@@ -5,11 +5,10 @@ C**********************************************************
       use tracerclds, only : ADYE, RHODYE, PDYEFIX, PDYEUPPER,
      &                       TRELAXORB, KDYERAD, KDYESPEC, LDYERAD,
      &                       KDYEMODE, TCONDDYE, TEVAPDYE, LDYEFIX,
-     &                       LBENCH, PDYEBUD, NDYEBUD,
-     &                       L1COLRT, ZEN1COL, NPAIRMX, NDYERAD,
+     &                       PDYEBUD, NDYEBUD, NPAIRMX, NDYERAD,
      &                       KSLOTRAD, ISPRAD, LDYELOGN
-      use datapaths, only : DATA_DIR
-      use outputopts, only : NSNAPORB, NSNAPRUN
+      use runopts, only : DATA_DIR, NSNAPORB, NSNAPRUN, LBENCH,
+     &                    L1COLRT, ZEN1COL
 C-----------------------------------------------------------------------  
 C     Subroutine to initialise various model parameters            
 C-----------------------------------------------------------------------  

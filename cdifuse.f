@@ -2,6 +2,7 @@ C**********************************************************
 C             SUBROUTINE DIFUSE                                           
 C**********************************************************               
       SUBROUTINE DIFUSE                                                   
+      use runopts, only : LTFRCEDDY
 C                                                                         
 C     Calculates spectral tendencies from restoration (if included)       
 C     and biharmonic diffusion.                                           
@@ -118,6 +119,16 @@ C
 
                                                                          
       IF (LRESTIJ) THEN                                                   
+C     TFRC friction acts on coefficients J > JTF0 of each hemisphere
+C     block. Coefficients are ordered by zonal wavenumber m first, so
+C     the first (NN-1)/MH+1 are m=0, the zonal mean; LTFRCEDDY skips
+C     them (and the planetary vorticity correction below, which only
+C     undoes the damping of an m=0 coefficient).
+      IF (LTFRCEDDY) THEN
+         JTF0=(NN-1)/MH+1
+      ELSE
+         JTF0=0
+      ENDIF
 C ER Modif, use Newtonian cooling with trad=0.1 days to set initial profiles,
 C     unless PORB EQ 0!
          IF (((KOUNT/ITSPD).LE.1).AND.(PORB.EQ.0)) THEN
@@ -130,8 +141,10 @@ C              ddamp(l) is set as 1./(2.*pi*restim)
                      I=(IHEM-1)*NWJ2+(L-1)*IGA                                     
                      DO 43 J=1,NWJ2                                                
                         TT(I+J)=TT(I+J)-TDAMP*(T(I+J)-TTRES(I+J))               
-                        ZT(I+J)=ZT(I+J)-TFRC(L)*Z(I+J)                             
-                        DT(I+J)=DT(I+J)-TFRC(L)*D(I+J)                             
+                        IF (J.GT.JTF0) THEN
+                           ZT(I+J)=ZT(I+J)-TFRC(L)*Z(I+J)
+                           DT(I+J)=DT(I+J)-TFRC(L)*D(I+J)
+                        ENDIF
  43                  CONTINUE                                                       
  42               CONTINUE                                                         
  41            CONTINUE                               
@@ -142,8 +155,10 @@ C              ddamp(l) is set as 1./(2.*pi*restim)
                   I=(IHEM-1)*NWJ2+(L-1)*IGA                                     
                   DO 23 J=1,NWJ2                                                
                      TT(I+J)=TT(I+J)-DDAMP(L)*(T(I+J)-TTRES(I+J))               
-                     ZT(I+J)=ZT(I+J)-TFRC(L)*Z(I+J)                             
-                     DT(I+J)=DT(I+J)-TFRC(L)*D(I+J)                             
+                     IF (J.GT.JTF0) THEN
+                        ZT(I+J)=ZT(I+J)-TFRC(L)*Z(I+J)
+                        DT(I+J)=DT(I+J)-TFRC(L)*D(I+J)
+                     ENDIF
  23               CONTINUE                                                       
  22            CONTINUE                                                         
  21         CONTINUE                                         
@@ -151,10 +166,12 @@ C              ddamp(l) is set as 1./(2.*pi*restim)
 C                                                                         
 C       No friction on planetary vorticity                                
 C                                                                         
-      DO 24 L=1,NL                                                        
-         I=(L-1)*IGA+1                                                    
-         ZT(I)=ZT(I)+TFRC(L)*EZ                                           
- 24   CONTINUE                                                            
+      IF (.NOT.LTFRCEDDY) THEN
+         DO 24 L=1,NL
+            I=(L-1)*IGA+1
+            ZT(I)=ZT(I)+TFRC(L)*EZ
+ 24      CONTINUE
+      ENDIF
       ELSE                                                                
       IF(DAMP.GT.0.0) THEN                                                
          I=0                                                              
