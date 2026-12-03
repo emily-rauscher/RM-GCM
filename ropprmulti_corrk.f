@@ -35,6 +35,7 @@
 C     Cloud/haze optical tables
 C     (the cloud settings come through rcommons.h).
       use cloudtables
+      use rtsplit, only : NLRT, NDRT, LUPRT
       include 'rcommons.h'
 
       INTEGER LLA, LLS, JDBLE, JDBLEDBLE, JN, JN2, iblackbody_above, ISL, IR, IRS, j1,kount, itspd, iband
@@ -99,9 +100,9 @@ C     Which radiatively active dye carries species I (0 = none).
       ! Zero them fully here so unfilled elements are deterministic instead of
       ! whatever happened to be in the caller's buffer / uninitialized memory
       ! (which differed between OMP threads and inflated SUM(TAUAER) wildly).
-      TAUAER = 0.0
-      WOL    = 0.0
-      GOL    = 0.0
+      TAUAER(:,1:NDRT) = 0.0
+      WOL(:,1:NDRT)    = 0.0
+      GOL(:,1:NDRT)    = 0.0
 
       ! THE THREE Condensation curve sets are for 1X, 100X, and 300X Met
       ! Sorry that this is bad code
@@ -171,7 +172,7 @@ C       curves (MTLX stays a separate optical-depth factor).
         ! CLOUD_WAVELENGTH_INDEXES(4) = MINLOC(ABS((CLOUD_WAV_GRID) - (5.0)),1)
         ! CLOUD_WAVELENGTH_INDEXES(5) = MINLOC(ABS((CLOUD_WAV_GRID) - (5.0)),1)
 
-        Y3(:,:,:) = 0.0
+        Y3(:,:,1:NDRT) = 0.0
 
         !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
         !!!!!!!!         GET THE HAZE DATA FIRST       !!!!!!!!!!
@@ -237,7 +238,7 @@ C       curves (MTLX stays a separate optical-depth factor).
         ! write(*,*) 'Size of p_pass = ', size(p_pass)
         ! flush(6)
         ! write(*,*) "MTLX:", MTLX
-        DO J = 1,NLAYER - 1
+        DO J = 1,MIN(NLRT,NLAYER-1)
             ! write(*,*) "I am here!"
             ! flush(6)
             ! write(*,*) particle_size_vs_layer_array_in_meters
@@ -430,11 +431,12 @@ C           do not also clip it to AERLAYERS below the condensation base.
 
         ! tauaer_temp is dimensioned to NLAYER but only computed up to NLAYER-1 (=NVERT) above;
         ! extend the last computed layer downward so the read at J=NLAYER below isn't uninitialized.
-        tauaer_temp(:,NLAYER,:) = tauaer_temp(:,NLAYER-1,:)
+        IF (.NOT.LUPRT)
+     &  tauaer_temp(:,NLAYER,:) = tauaer_temp(:,NLAYER-1,:)
 
         !     SW AT STANDARD VERTICAL RESOLUTION
         ! TAU_HAZE=0 (hazes disabled); haze NEAREST_INDEX removed.
-        DO J = 1,NLAYER
+        DO J = 1,NLRT
             DO L = solar_calculation_indexer,NKGAUSS
                 TAUAER(L,J) = SUM(tauaer_temp(L,J,1:NCLOUDS))
                 WOL(L,J) = SUM(tauaer_temp(L,J,1:NCLOUDS)/(TAUAER(L,J)+1e-8)
@@ -449,7 +451,7 @@ C       Each LW sublayer belongs to one RT layer K (sublayer 1 to layer
 C       1, sublayers 2K and 2K+1 to layer K+1; see rsetuprad_simple.f)
 C       and gets its optics, with the layer's cloud tau split by the
 C       sublayer's share of its mass.
-        DO J = 1,NDBL
+        DO J = 1,NDRT
             K = MIN(J/2+1, NLAYER)
             JJ = J
             DO L = NKGAUSS+1,NBATCH
@@ -525,12 +527,12 @@ C     (L1COLRT, KOUNT=0) is never ramped, or its clouds would vanish.
           RAMP = REAL(KOUNT)/REAL(ITSPD)
           IF (RAMP .LT. CLDRAMP) THEN
               FACTOR = MAX(0.0, RAMP/CLDRAMP)
-              TAUAER = TAUAER * FACTOR
+              TAUAER(:,1:NDRT) = TAUAER(:,1:NDRT) * FACTOR
           ENDIF
       ENDIF
     !   write(*,*) TAUAER ! should be 0 if aerosoltype is none
       iradgas = 1
-      DO J = 1,NLAYER
+      DO J = 1,NLRT
           j1 = max(1, j-1)
 
             !         First the solar at standard resolution
@@ -594,7 +596,7 @@ C     (L1COLRT, KOUNT=0) is never ramped, or its clouds would vanish.
       END DO
 
 !     NOW AGAIN FOR THE IR
-      DO J = 1,NDBL
+      DO J = 1,NDRT
           j1 = max( 1, j-1 )
           DO L = NKGAUSS+1,NBATCH
               TAUL(L,J) = TAUGAS(L,J)+TAURAY(L,J)+TAUAER(L,J)

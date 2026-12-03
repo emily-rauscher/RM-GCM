@@ -25,6 +25,7 @@
 !     *  Output              :  DINTENT, UINTENT, DIREC, DIRECTU   *
 !     * ************************************************************
 !
+      use rtsplit, only : NDRT, LUPRT, LSVRT, ICRT, IBRT, NUP, CUTLW
       include 'rcommons.h'
       
       INTEGER LLA, LLS, JDBLE, JDBLEDBLE, JN, JN2, iblackbody_above, ISL, IR, IRS, M, I, L, kindex, J
@@ -53,9 +54,9 @@
       REAL, DIMENSION(NBATCH,NGAUSS,NDBL) :: Y1, Y2, Y4, Y8
       REAL, DIMENSION(NBATCH,NDBL)        :: A1, A2, A3, A4, A5, A7, Y5
 
-      A3(:,:) = 0.0
-      A7(:,:) = 0.0
-      DO 200 J           =  1,NDBL
+      A3(:,1:NDRT) = 0.0
+      A7(:,1:NDRT) = 0.0
+      DO 200 J           =  1,NDRT
           kindex         = max( 1, j-1 )
           DO 100  L      =  NKGAUSS+1,NBATCH
 !            HERE WE DO NO SCATTERING COEFFICIENTS
@@ -80,7 +81,7 @@
 
 !     CALCULATIONS FOR ALL GAUSS POINTS. HERE WE DO NO SCATTERING COEFFI
 !
-      DO 400       J         =  1,NDBL
+      DO 400       J         =  1,NDRT
          DO 350    I         =  1,NGAUSS
             DO 300 L         =  NKGAUSS+1,NBATCH
                Y1(L,I,J)  =  0.0
@@ -109,7 +110,7 @@
 
 
 !
-      DO 450 J             =  1,NDBL
+      DO 450 J             =  1,NDRT
          DO 425  L         =  NKGAUSS+1,NBATCH
             TMID(L,J) = 0.0
             TMIU(L,J) = 0.0
@@ -137,7 +138,7 @@
 
 
 !      DINTENT IS DOWNWARD INTENSITY * TPI. DIREC IS THE DOWNWARD FLUX.
-       DO 530        J           = 2,NDBL
+       DO 530        J           = 2,NDRT
            DO 520    I           = 1,NGAUSS
               DO 510 L           = NKGAUSS+1,NBATCH
                  DINTENT(L,I,J)  = DINTENT(L,I,J-1)*Y3(L,I,J)
@@ -157,19 +158,21 @@
 
        DO 570     I               =  1,NGAUSS
           DO 560  L               =  NKGAUSS+1,NBATCH
-             UINTENT(L,I,NDBL)  =  PTEMPG(L)*EMIS(L)
-     &                               *TPI+2.*RSFX(L)*DIREC(L,NDBL)
-             TMIU(L,NDBL)       =  TMIU(L,NDBL)+
-     &                               UINTENT(L,I,NDBL)*GRATIO(I)
-             DIRECTU(L,NDBL)    =  DIRECTU(L,NDBL)+
-     &                               UINTENT(L,I,NDBL)*GWEIGHT(I)
+             UINTENT(L,I,NDRT)  =  PTEMPG(L)*EMIS(L)
+     &                               *TPI+2.*RSFX(L)*DIREC(L,NDRT)
+             IF (LUPRT) UINTENT(L,I,NDRT) =
+     &                    CUTLW(L-NKGAUSS,2+I,IBRT,ICRT)
+             TMIU(L,NDRT)       =  TMIU(L,NDRT)+
+     &                               UINTENT(L,I,NDRT)*GRATIO(I)
+             DIRECTU(L,NDRT)    =  DIRECTU(L,NDRT)+
+     &                               UINTENT(L,I,NDRT)*GWEIGHT(I)
  560      CONTINUE
  570   CONTINUE
 
 
 !
-      DO 650        M              = 2,NDBL
-          J                        = NDBL-M+1
+      DO 650        M              = 2,NDRT
+          J                        = NDRT-M+1
           DO 640    I              = 1,NGAUSS
              DO 630 L              = NKGAUSS+1,NBATCH
                   UINTENT(L,I,J)    = (UINTENT(L,I,J+1)-Y5(L,J+1))*Y3(L,I,J+1)+Y2(L,I,J+1)+(1.-Y3(L,I,J+1))*Y8(L,I,J+1)
@@ -178,6 +181,15 @@
  630         CONTINUE
  640      CONTINUE
  650  CONTINUE
+
+C     Full call: save the upward intensities at the cut (rtsplit.f).
+      IF (LSVRT) THEN
+         DO I = 1,NGAUSS
+            DO L = NKGAUSS+1,NBATCH
+               CUTLW(L-NKGAUSS,2+I,IBRT,ICRT) = UINTENT(L,I,2*NUP+1)
+            ENDDO
+         ENDDO
+      ENDIF
 
 
 

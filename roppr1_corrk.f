@@ -26,6 +26,7 @@
 !     * ********************************************************
 !
       use corrkmodule, only : PLANCK_INTS
+      use rtsplit, only : NDRT
       include 'rcommons.h'
       
       integer num_layers, iband
@@ -65,7 +66,7 @@
   
       ! PLANCK_TS is uniformly spaced 75..3999 K by 1 K (3925 entries).
       ! Index is computed directly instead of via a 3925-element linear scan.
-      DO J = 1, NDBL
+      DO J = 1, NDRT
           IF (MOD(J, 2) .EQ. 0) THEN
               index_num = J / 2
               localT = T(index_num)

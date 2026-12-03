@@ -28,6 +28,8 @@
 !     * *************************************************************
 !
       use corrkmodule, only : MINWNOSTEL
+      use rtsplit, only : NLRT, NDRT, LUPRT, LSVRT, ICRT, IBRT, NUP,
+     &                    CUTLW, CUTSW
       include 'rcommons.h'
 
       INTEGER LLA, LLS, JDBLE, JDBLEDBLE, JN, JN2, iblackbody_above, ISL, IR, IRS, kindex, J, K, L
@@ -73,7 +75,7 @@
       
       IF(ISL .NE. 0)  THEN
         DU0                =  1./U0
-        DO 10 J            =  1,NLAYER
+        DO 10 J            =  1,NLRT
             j1 = max( 1, j-1 )
             DO 10 L        =  solar_calculation_indexer,NKGAUSS
                B3(L,J)     =  0.5*(1.-SQ3*G0(L,J)*U0)
@@ -112,7 +114,8 @@
 
   10  CONTINUE
         DO 20 L            =  solar_calculation_indexer,NKGAUSS
-          SFCS(L)         =  DIRECT(L,NLAYER) * RSFX(L)
+          SFCS(L)         =  DIRECT(L,NLRT) * RSFX(L)
+          IF (LUPRT) SFCS(L) = DIRECT(L,NLRT)*CUTSW(L,2,IBRT,ICRT)
   20  CONTINUE
       END IF
 
@@ -122,7 +125,7 @@
 !     ******************************
 !
       IF(IRS .NE. 0)  THEN
-        DO 30 J           =   1,NDBL
+        DO 30 J           =   1,NDRT
            KINDEX         = max(1,J-1)
            DO 30 L        = NKGAUSS+1,NBATCH
               B3(L,J)     = 1.0/(B1(L,J)+B2(L,J))
@@ -138,6 +141,11 @@
 
       DO 40 L             = NKGAUSS+1,NBATCH
   40     SFCS(L)          = EMIS(L)*PTEMPG(L)*3.141592653589
+      IF (LUPRT) THEN
+         DO L = NKGAUSS+1,NBATCH
+            SFCS(L) = CUTLW(L-NKGAUSS,2,IBRT,ICRT)
+         ENDDO
+      ENDIF
       END IF
 !
       J                =  0
@@ -175,13 +183,13 @@
 !VIS
       DO 44 L        = solar_calculation_indexer,NKGAUSS
          DF(L,1)     = -CM(L,1)
-         DF(L,JDBLE) = SFCS(L)+RSFX(L)*CMB(L,NLAYER)-CPB(L,NLAYER)
+         DF(L,JDBLE) = SFCS(L)+RSFX(L)*CMB(L,NLRT)-CPB(L,NLRT)
          DS(L,JDBLE) = DF(L,JDBLE)/BF(L,JDBLE)
   44     AS(L,JDBLE) = AF(L,JDBLE)/BF(L,JDBLE)
 !IR
       DO 45 L        = NKGAUSS+1,LLA
          DF(L,1)     = -CM(L,1)
-         DF(L,JDBLEDBLE) = SFCS(L)+RSFX(L)*CMB(L,NDBL)-CPB(L,NDBL)
+         DF(L,JDBLEDBLE) = SFCS(L)+RSFX(L)*CMB(L,NDRT)-CPB(L,NDRT)
          DS(L,JDBLEDBLE) = DF(L,JDBLEDBLE)/BF(L,JDBLEDBLE)
   45     AS(L,JDBLEDBLE) = AF(L,JDBLEDBLE)/BF(L,JDBLEDBLE)
 
@@ -209,6 +217,32 @@
   47  CONTINUE
 
 
+C     Full call: save the deep atmosphere as seen from the cut
+C     (rtsplit.f).
+      IF (LSVRT) THEN
+         CUTSW(:,:,IBRT,ICRT) = 0.0
+         J = NUP+2
+         IF (ISL .NE. 0) THEN
+            DO L = solar_calculation_indexer,NKGAUSS
+               RCUT = (EL2(L,J)+AS(L,2*J)*EM2(L,J))
+     &               /(EL1(L,J)+AS(L,2*J)*EM1(L,J))
+               SCUT = CP(L,J)-DS(L,2*J)*EM2(L,J)
+     &               -RCUT*(CM(L,J)-DS(L,2*J)*EM1(L,J))
+               CUTSW(L,1,IBRT,ICRT) = RCUT
+               IF (DIRECT(L,NUP+1) .GT. 1.0E-200)
+     &            CUTSW(L,2,IBRT,ICRT) = SCUT/DIRECT(L,NUP+1)
+            ENDDO
+         ENDIF
+         J = 2*NUP+2
+         DO L = NKGAUSS+1,LLA
+            RCUT = (EL2(L,J)+AS(L,2*J)*EM2(L,J))
+     &            /(EL1(L,J)+AS(L,2*J)*EM1(L,J))
+            CUTLW(L-NKGAUSS,1,IBRT,ICRT) = RCUT
+            CUTLW(L-NKGAUSS,2,IBRT,ICRT) = CP(L,J)-DS(L,2*J)*EM2(L,J)
+     &            -RCUT*(CM(L,J)-DS(L,2*J)*EM1(L,J))
+         ENDDO
+      ENDIF
+
       DO 48 L       = solar_calculation_indexer,NBATCH
   48     XK(L,1)    = DS(L,1)
 
@@ -227,7 +261,7 @@
 !     CALCULATE LAYER COEFFICIENTS, NET FLUX AND MEAN INTENSITY
 !  ***************************************************************
 
-      do J = 1,NLAYER
+      do J = 1,NLRT
         do L = solar_calculation_indexer,NKGAUSS
           CK1(L,J)   = XK(L,2*J-1)
           CK2(L,J)   = XK(L,2*J)
@@ -245,7 +279,7 @@
 
 !  AND AGAIN FOR IR
 
-      do J = 1,NDBL
+      do J = 1,NDRT
         do L = NKGAUSS+1,NBATCH
           CK1(L,J)   = XK(L,2*J-1)
           CK2(L,J)   = XK(L,2*J)

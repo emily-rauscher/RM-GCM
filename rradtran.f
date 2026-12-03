@@ -37,6 +37,7 @@
       use corrkmodule, only : TS_CORRK, PS_CORRK, TS_LOG_CORRK,
      &           PS_LOG_CORRK, WGTS_CORRK, WNO_EDGES, WNO_CTRS, STEL_SPEC, INT_SPEC, TAURAY_PER_DPG,
      &           OPAC_CORRK, PLANCK_INTS, PLANCK_TS, MINWNOSTEL
+      use rtsplit, only : NLRT, NDRT, LUPRT, IBRT
       include 'rcommons.h'
 
       INTEGER LLA, LLS, JDBLE, JDBLEDBLE, JN, JN2, iblackbody_above, ISL, IR, IRS, kount, itspd
@@ -111,6 +112,7 @@
       logical bezier_interpolation
       bezier_interpolation = .FALSE.
 
+      IBRT = iband
 !     Reset flag for computation of solar fluxes
       if (incident_starlight_fraction .lt. 1e-10) then
           ISL = 0
@@ -321,9 +323,9 @@
     !       STOP
     !   ENDIF
 
-      SLOPE(:,:) = 0.0
-      DS(:,:)    = 0.0
-      DF(:,:)    = 0.0
+      SLOPE(:,1:NDRT) = 0.0
+      DS(:,1:2*NDRT) = 0.0
+      DF(:,1:2*NDRT) = 0.0
       
       IF ((opacity_method .EQ. 'dogray') .or. (opacity_method .EQ. 'picket')) THEN
         CALL OPPR1(TAUL, SLOPE, t,
@@ -370,16 +372,16 @@
           stop
       ENDIF
 
-      B1 = 0.
-      B2 = 0.
-      EL1 = 0.
-      EL2 = 0.
-      EM1 = 0.
-      EM2 = 0.
-      ck1 = 0.
-      ck2 = 0.
-      cpb = 0.
-      cp  = 0.
+      B1(:,1:NDRT) = 0.
+      B2(:,1:NDRT) = 0.
+      EL1(:,1:NDRT) = 0.
+      EL2(:,1:NDRT) = 0.
+      EM1(:,1:NDRT) = 0.
+      EM2(:,1:NDRT) = 0.
+      ck1(:,1:NDRT) = 0.
+      ck2(:,1:NDRT) = 0.
+      cpb(:,1:NDRT) = 0.
+      cp(:,1:NDRT)  = 0.
 
 !     IF EITHER SOLAR OR INFRARED SCATTERING CALCULATIONS ARE REQUIRED
 !     GET TWO STREAM CODE AND FIND THE SOLUTION
@@ -455,7 +457,7 @@
 
       DO L = NKGAUSS+1, NBATCH ! IR un-doubling?
           K =  1
-          DO J =  1,NLAYER
+          DO J =  1,NLRT
             FNET(L,J)      =  DIRECTU(L,k)-DIREC(L,k)
             DIRECTU(L,J)   =  DIRECTU(L,K)
             DIREC(L,J)     =  DIREC(L,K)
@@ -507,7 +509,7 @@
           DIRECTU(L,NLAYER) = FBASEFLUX+DIREC(L,NLAYER)
         END DO
         ! Prepare to combine channels
-        DO J = 1, NLAYER
+        DO J = 1, NLRT
             DO L = 1, NBATCH
                 IF (L .LE. NKGAUSS) THEN
                     FNET(L,J) = FNET(L,J) * Beta_V(L)
@@ -519,12 +521,15 @@
             END DO
        END DO
       ELSE IF (opacity_method .EQ. 'correk') THEN
+C       An upper call (rtsplit.f) ends above the bottom boundary.
+        IF (.NOT.LUPRT) THEN
         DO L = NKGAUSS+1,NBATCH
           FNET(L,NLAYER)= FBASEFLUX * INT_SPEC(iband)
           DIRECTU(L,NLAYER) = (FBASEFLUX * INT_SPEC(iband)) + DIREC(L,NLAYER)
         END DO
+        END IF
         ! Prepare to combine channels
-        DO J = 1, NLAYER
+        DO J = 1, NLRT
             DO L = 1, NBATCH
                 IF (L .LE. NKGAUSS) THEN
                     FNET(L,J) = FNET(L,J) * WGTS_CORRK(L)
@@ -547,7 +552,7 @@
 
 
 !     CALCULATE INFRAFRED AND SOLAR HEATING RATES (DEG/DAY),
-      DO 500 J      =  1,NVERT
+      DO 500 J      =  1,NLRT-1
           HEATS(J)   =  0.0
           HEATI(J)   =  0.0
 
@@ -580,7 +585,7 @@
 
 !     Here we Calculate (4 * pi * mean_intensity) for the IR.
       IF (IR .NE. 0) THEN
-        DO J = 1, NVERT
+        DO J = 1, NLRT-1
           DO L = NKGAUSS+1, NBATCH
             TMI(L,J) = TMIU(L,J)+TMID(L,J)
           end do
@@ -641,12 +646,12 @@
       IF (ISL .GT. 0) THEN
           if ((opacity_method .eq. 'picket') .or. (opacity_method .eq. 'dogray')) then
             DO L       =  solar_calculation_indexer,NKGAUSS
-                SOLNET  = SOLNET - FNET(L,NLAYER)
+                SOLNET  = SOLNET - FNET(L,NLRT)
                 fp      = (ck1(L,1) * eL2(L,1) - ck2(L,1) * em2(L,1) + cp(L,1)) * Beta_V(L)
 
                 fsLu(L) = fsLu(L) + fp
 
-                do j = 1, NLAYER
+                do j = 1, NLRT
                     fp  =  ck1(L,j) * eL1(L,j) + ck2(L,j) * em1(L,j) + cpb(L,j)
                     fm  =  ck1(L,j) * eL2(L,j) + ck2(L,j) * em2(L,j) + cmb(L,j)
 
@@ -661,12 +666,12 @@
             END DO
           else if (opacity_method .eq. 'correk') then
             DO L       =  solar_calculation_indexer,NKGAUSS
-                SOLNET  = SOLNET - FNET(L,NLAYER)
+                SOLNET  = SOLNET - FNET(L,NLRT)
                 fp      = (ck1(L,1) * eL2(L,1) - ck2(L,1) * em2(L,1) + cp(L,1)) * WGTS_CORRK(L)
 
                 fsLu(L) = fsLu(L) + fp
 
-                do j = 1, NLAYER
+                do j = 1, NLRT
                     fp  =  ck1(L,j) * eL1(L,j) + ck2(L,j) * em1(L,j) + cpb(L,j)
                     fm  =  ck1(L,j) * eL2(L,j) + ck2(L,j) * em2(L,j) + cmb(L,j)
 
@@ -748,7 +753,7 @@
           DO L        =  NKGAUSS+1,NBATCH
              firu(L-NKGAUSS) = firu(L-NKGAUSS) + directu(L,1)
 
-             do j = 1, nlayer
+             do j = 1, NLRT
                  fupbi(j)   = fupbi(j)   + (directu(L,j))
                  fdownbi(j) = fdownbi(j) + (direc(L,j))
                  fnetbi(j)  = fnetbi(j)  + (directu(L,j) - direc(L,j))

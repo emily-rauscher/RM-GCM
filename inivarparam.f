@@ -8,6 +8,7 @@ C**********************************************************
      &                       LBENCH, PDYEBUD, NDYEBUD,
      &                       L1COLRT, ZEN1COL, NPAIRMX, NDYERAD,
      &                       KSLOTRAD, ISPRAD, LDYELOGN
+      use rtsplit, only : NUP, NTSTEPIN_UP, NTSTEPIN_DEEP
       use datapaths, only : DATA_DIR
 C-----------------------------------------------------------------------  
 C     Subroutine to initialise various model parameters            
@@ -94,7 +95,8 @@ C      the dyes are vapour/solid pairs and KDYERAD must be a solid slot.
      & ADYE, PDYEFIX, PDYEUPPER, TRELAXORB,
      & LDYERAD, KDYERAD, KDYESPEC,
      & KDYEMODE, TCONDDYE, TEVAPDYE, LDYEFIX, LBENCH,
-     & PDYEBUD, NDYEBUD, L1COLRT, ZEN1COL, LDYELOGN, DATA_DIR
+     & PDYEBUD, NDYEBUD, L1COLRT, ZEN1COL, LDYELOGN, DATA_DIR,
+     & NUP, NTSTEPIN_UP, NTSTEPIN_DEEP
 
        NAMELIST/INMAG/ LBDRAG,BFIELD,TDRAG_MIN,RAMPUP
 
@@ -113,6 +115,9 @@ C      keys still gives a defined configuration.
        LBENCH=.FALSE.
        L1COLRT=.FALSE.
        ZEN1COL=0.0
+       NUP=0
+       NTSTEPIN_UP=4
+       NTSTEPIN_DEEP=4
        PDYEBUD=1.0E3
        NDYEBUD=0
 C      Guard value only; cloud_properties_set_up.f replaces
@@ -135,6 +140,16 @@ C      Negative means "same as TCONDDYE", resolved after the read.
 
        READ (7,INVARPARAM)
        IF (TEVAPDYE.LT.0.0) TEVAPDYE=TCONDDYE
+C      Split radiation step (rtsplit.f). NTSTEP_IN is then the upper one.
+       IF (NUP.NE.0) THEN
+          IF (NUP.LT.2 .OR. NUP.GT.NL-2)
+     &       STOP 'NUP must be 0 or 2..NL-2'
+          IF (NTSTEPIN_UP.LT.1 .OR. NTSTEPIN_DEEP.LT.NTSTEPIN_UP)
+     &       STOP 'need 1 <= NTSTEPIN_UP <= NTSTEPIN_DEEP'
+          IF (MOD(NTSTEPIN_DEEP,NTSTEPIN_UP).NE.0)
+     &       STOP 'NTSTEPIN_DEEP must be a multiple of NTSTEPIN_UP'
+          NTSTEP_IN=NTSTEPIN_UP
+       ENDIF
 C      DATA_DIR gets a trailing '/', so '..' and '../' both work; blank
 C      means the run directory itself.
        IF (LEN_TRIM(DATA_DIR) .EQ. 0) DATA_DIR='./'

@@ -122,6 +122,7 @@ C         p_pass(1), is extrapolated.
      &                                   OPAC_CORRK, TS_CORRK, PS_CORRK, TS_LOG_CORRK, PS_LOG_CORRK,
      &                                   tau_ray_temp, TAURAY_PER_DPG, NWNO, NTGRID, NPGRID, iband)
 
+        use rtsplit, only : NLRT
         implicit none
         integer :: k, NLAYER, J, NSOL, NIR, i, NWNO, NTGRID, NPGRID, iband
 
@@ -139,7 +140,7 @@ C         p_pass(1), is extrapolated.
         tau_Ve(:,1) = 0.0
         tau_IRe(:,1) = 0.0
         ! write(*,*) 'loc(tau_ray_temp)1: ', LOC(tau_ray_temp)
-        do k = 1, NLAYER
+        do k = 1, NLRT
           call local_opacities_corrk(Tl(k), Pl(k), k_IRl, k_Vl, OPAC_CORRK, TS_CORRK, PS_CORRK, TS_LOG_CORRK, PS_LOG_CORRK, k,
      &                                 NLAYER, NIR, NSOL, tau_ray_temp, TAURAY_PER_DPG, NWNO, NTGRID, NPGRID, iband)
           ! double-gray overwrite:

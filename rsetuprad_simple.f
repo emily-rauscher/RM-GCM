@@ -38,6 +38,7 @@
       use corrkmodule, only : corrk_setup, TS_CORRK, PS_CORRK, TS_LOG_CORRK, 
      &           PS_LOG_CORRK, WGTS_CORRK, WNO_EDGES, WNO_CTRS, STEL_SPEC, INT_SPEC, TAURAY_PER_DPG,
      &           OPAC_CORRK, PLANCK_INTS, PLANCK_TS, MINWNOSTEL
+      use rtsplit, only : NLRT, NDRT
       include 'rcommons.h'
       ! KENNEDY NOTES: Changing the hardcoded stuff to be dependent on channel numbers
       ! This block is repeated throughout the radiative transfer stuff, but I'm first changing here
@@ -149,10 +150,10 @@ C     Fraction of the stellar constant the column absorbs (picket Teff).
       AM= RGAS/R_AIR
 
       SQ3     =   SQRT(3.)
-      JDBLE   =   2*NLAYER
-      JDBLEDBLE = 2*JDBLE
+      JDBLE   =   2*NLRT
+      JDBLEDBLE = 2*NDRT
       JN      =   JDBLE-1
-      JN2     =   2*JDBLE-1
+      JN2     =   JDBLEDBLE-1
       TPI     =   2.*PI
       CPCON   =   GASCON/AKAP/1000.  ! Cp in J/gm/K
       FDEGDAY =   1.0E-4*G*SCDAY/CPCON
@@ -253,13 +254,13 @@ C     of sublayer k.
           END IF
       END DO
 
-      TAURAY(:,:) = 0.0
-      TAUAER(:,:) = 0.0
-      TAUGAS(:,:) = 0.0
-      TAUL(:,:)   = 0.0
+      TAURAY(:,1:NDRT) = 0.0
+      TAUAER(:,1:NDRT) = 0.0
+      TAUGAS(:,1:NDRT) = 0.0
+      TAUL(:,1:NDRT)   = 0.0
 
-      WOL(:,:)    = 0.0
-      GOL(:,:)    = 0.0
+      WOL(:,1:NDRT)    = 0.0
+      GOL(:,1:NDRT)    = 0.0
 
       IF (opacity_method .EQ. 'picket') THEN
           IF (NIR .EQ. 1) THEN
@@ -429,15 +430,15 @@ C       the empty last sublayer takes the bottom layer's.
         ! when starlight is a non-issue
         ! Thomas Hack to get consistency between DG and PF column densities starts here
         DO L = solar_calculation_indexer,NKGAUSS
-          DO J     =   1,NLAYER
+          DO J     =   1,NLRT
             TAUGAS(L,J) = k_VL(L,J)*10. * DPG(J)
             TAURAY(L,J) = tau_ray_temp(L,J)*10. * DPG(J)
           END DO
         END DO
-        k_irl_doubled = 0.0
-        k_ray_doubled = 0.0
+        k_irl_doubled(:,1:NDRT) = 0.0
+        k_ray_doubled(:,1:NDRT) = 0.0
         DO L = NKGAUSS+1,NBATCH
-          DO J     =   1,NDBL
+          DO J     =   1,NDRT
             k = MIN(J/2+1, NLAYER)
             k_irl_doubled(L-NKGAUSS,J) = k_irl(L-NKGAUSS, k)
             k_ray_doubled(L-NKGAUSS,J) = tau_ray_temp(L-NKGAUSS, k)
@@ -445,7 +446,7 @@ C       the empty last sublayer takes the bottom layer's.
         END DO
         ! multiply opacities by deltaP/g to get optical depths
         DO L  = NKGAUSS+1,NBATCH
-          DO J     =   1,NDBL
+          DO J     =   1,NDRT
             TAUGAS(L,J) = k_irl_doubled(L-NKGAUSS,J)*10. * DPGSUB(J)
             TAURAY(L,J) = k_ray_doubled(L-NKGAUSS,J)*10. * DPGSUB(J)
           END DO
@@ -485,9 +486,9 @@ C       the empty last sublayer takes the bottom layer's.
     !     END DO
       END IF
 
-      FNET(:,:)   = 0.0
-      TMI(:,:)    = 0.0
-      DIRECT(:,:) = 0.0
+      FNET(:,1:NDRT)   = 0.0
+      TMI(:,1:NDRT)    = 0.0
+      DIRECT(:,1:NDRT) = 0.0
 
 !     @@@@@@@@@    RAYLEIGH SCATTERING CONDITIONAL    @@@@@@@@@@@@@@@
 !     WAVE MUST BE IN MICRONS

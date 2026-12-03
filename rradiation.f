@@ -316,8 +316,11 @@ C**********************************************************
       SUBROUTINE RADIATION_ALLLATS()
       use tracerclds, only : LDYERAD, TRAG_forrad, QDYECOL, KDYEMODE,
      &                       FCONDYE, L1COLRT, T1COL, NDYERAD
+C     Split radiation time step
+      use rtsplit, only : NUP, NTSTEPIN_DEEP, CUTLW, CUTSW, FCUT, DFCUT,
+     &                    SPLITCOL
 C     Cloud settings
-      use cloudsettings, only : AEROSOLMODEL, TAUAEROSOL, AEROPROF
+      use cloudsettings, only : MOLEF_SPL=>MOLEF, AEROSOLMODEL, TAUAEROSOL, AEROPROF
 C     Parallelized over all JG*MG columns simultaneously.
 C     Computes radiative heating rates and stores in HTNET.
 C     HTNET_old is saved before the parallel loop.
@@ -564,6 +567,17 @@ C     the single-column RT (L1COLRT).
       INTEGER :: nhemrt, ncolrt
       REAL :: CHRF, alat1, alon, SWALB, tstart, tend
       REAL :: SSLON, SSLAT
+C     Debug diagnostic (env RTDIAG set): top-level T extremes per RT call.
+      LOGICAL, SAVE :: LRDIAG=.FALSE., LRDCHK=.FALSE.
+      INTEGER :: IRDST, IRDH, IRDJ, IRDI, IRDL, IRDMN(4), IRDMX(4)
+      REAL :: RDTMN, RDTMX, RDT
+C     NUP: LUPCALL, is this an upper call (rtsplit.f)? LSPCHK (env
+C     RTSPLITCHK set): after each full call, repeat the column as an
+C     upper call and report the largest difference in heating.
+      LOGICAL :: LUPCALL, LSAVCUT
+      LOGICAL, SAVE :: LSPINI=.FALSE., LSPCHK=.FALSE.
+      INTEGER :: NCOLSPL, ICSPL, LDTOP, IPASS, NPASS
+      REAL :: SPERR, SPERRC, SPHMX, DFSUM, DFWT
 
       num_layers = NL
       CHRF=86400.*WW*CT
@@ -589,6 +603,39 @@ C     Save HTNET_old before any updates (serial, before OMP region)
         nhemrt=nhem
         ncolrt=JG*MG
       ENDIF
+
+C     Split radiation step: which kind of call is this? The first one
+C     has no saved cut, so it is full; so are the output steps.
+      LUPCALL=.FALSE.
+      LSAVCUT=NUP.GT.0 .AND. .NOT.L1COLRT
+      IF (LSAVCUT) THEN
+        IF (.NOT.LSPINI) THEN
+          IF (opacity_method.NE.'correk')
+     &      STOP 'NUP > 0 works only with corr-k'
+          IF (.NOT.LDYERAD .AND. ANY(MOLEF_SPL.NE.0.0))
+     &      STOP 'NUP > 0 with prescribed clouds: needs LDYERAD=T'
+          NCOLSPL=NHEM*JG*MG
+          ALLOCATE(CUTLW(NKGAUSS,5,NWNO,NCOLSPL),
+     &             CUTSW(NKGAUSS,2,NWNO,NCOLSPL),
+     &             FCUT(NCOLSPL),DFCUT(NCOLSPL))
+          CUTLW=0.0
+          CUTSW=0.0
+          FCUT=0.0
+          CALL GET_ENVIRONMENT_VARIABLE('RTSPLITCHK',STATUS=IRDST)
+          LSPCHK=(IRDST.EQ.0)
+          LSPINI=.TRUE.
+        ELSE
+          LUPCALL=MOD(KOUNT,NTSTEPIN_DEEP).NE.0 .AND.
+     &      .NOT.((LFLUXDIAG).AND.(KOUNTP-KOUTP.LT.NTSTEP_IN))
+        ENDIF
+        LSAVCUT=.NOT.LUPCALL
+        DFCUT=0.0
+      ENDIF
+C     Lowest level this call updates, and the check's results.
+      LDTOP=NL
+      IF (LUPCALL) LDTOP=NUP
+      SPERR=0.0
+      SPHMX=0.0
 
       DO 900 ihem=1,nhemrt
         iofm=0
@@ -645,7 +692,8 @@ C       LFLUXDIAG block: must be serial, placed before OMP region
 !$OMP&  tt, tau_ve, k_ir, tpi, wave,
 !$OMP&  ibinm, heats_aerad, jdbledble, fdownbs2, tl10, pbarsub,
 !$OMP&  heats, alb_tot, pe, pl10, freedman_t,
-!$OMP&  ptempt, ic, ir, im,
+!$OMP&  ptempt, ic, ir, im, ipass, npass,
+!$OMP&  icspl, sperrc,
 !$OMP&  gauss_idx, wave_idx, stel_idx, chan_idx, J, K, T_idx, P_idx,
 !$OMP&  temp_idx, index_num, lo_temp_flag, it1, kindex,
 !$OMP&  iffirst, tgrnd, ibinmin, log_start, log_end, log_step,
@@ -661,13 +709,25 @@ C       LFLUXDIAG block: must be serial, placed before OMP region
 !$OMP&  TG_forrad, PLG_forrad, T0, ncolrt,
 C     Module variables from tracerclds. QDYECOL is NOT listed: it is
 C     THREADPRIVATE, which is a predetermined attribute.
-!$OMP&  TRAG_forrad, LDYERAD, KDYEMODE, L1COLRT, T1COL, NDYERAD)
+!$OMP&  TRAG_forrad, LDYERAD, KDYEMODE, L1COLRT, T1COL, NDYERAD,
+!$OMP&  NUP, LUPCALL, LSAVCUT, LSPCHK, LDTOP,
+!$OMP&  FCUT, DFCUT)
+!$OMP&  reduction(max:SPERR,SPHMX)
 
 !$OMP   DO SCHEDULE(GUIDED)
         DO col=1,ncolrt
           jh_priv = (col-1)/MG + 1
           i       = MOD(col-1,MG) + 1
           im = i + iofm
+
+C         Pass 0 is the RT call proper. Pass 1 (RTSPLITCHK only) repeats
+C         a full call's column as an upper call, to compare.
+          NPASS=0
+          IF (LSAVCUT .AND. LSPCHK) NPASS=1
+          ICSPL=(ihem-1)*JG*MG+col
+          DO 850 IPASS=0,NPASS
+          CALL SPLITCOL(LUPCALL.OR.(LSAVCUT.AND.IPASS.GT.0),
+     &                  LSAVCUT.AND.IPASS.EQ.0,ICSPL)
 
           DO LD=1,NL
             L=NL-LD+2
@@ -776,15 +836,20 @@ C         it; a two-phase solid tracer is all opaque.
 
           pr=prb2t
 
+          IF (IPASS.EQ.0) THEN
           PNET(IM,jh_priv)=fluxes(1,1,1)-fluxes(1,2,1)
      &                    +fluxes(2,1,1)-fluxes(2,2,1)
-          SNET(IM,jh_priv)=fluxes(1,1,2)-fluxes(1,2,2)
+          IF (.NOT.LUPCALL)
+     &    SNET(IM,jh_priv)=fluxes(1,1,2)-fluxes(1,2,2)
      &                    +fluxes(2,1,2)-fluxes(2,2,2)
 
+C         An upper call has no surface fluxes: keep the last ones.
+          IF (.NOT.LUPCALL) THEN
           rrflux(im,jh_priv,1)=fluxes(1,1,2)
           rrflux(im,jh_priv,2)=fluxes(1,2,2)
           rrflux(im,jh_priv,3)=fluxes(2,1,2)
           rrflux(im,jh_priv,4)=fluxes(2,2,2)
+          ENDIF
           rrflux(im,jh_priv,5)=fluxes(1,1,1)-fluxes(1,2,1)
           rrflux(im,jh_priv,6)=fluxes(2,2,1)
 C         TK: SW down (incident) and up (reflected) at TOA, for albedo maps in fort.64
@@ -793,14 +858,91 @@ C         TK: SW down (incident) and up (reflected) at TOA, for albedo maps in f
 
           DO l=nl,1,-1
             LD=NL+1-L
-            htnet(ihem,jh_priv,i,ld)=(htlw(l+1)+htsw(l+1))
+            IF (LD.LE.LDTOP)
+     &      htnet(ihem,jh_priv,i,ld)=(htlw(l+1)+htsw(l+1))
           ENDDO
+C         Net flux at the cut, edge NUP+1.
+          IF (LSAVCUT) THEN
+            FCUT(ICSPL)=fir_net_aerad(NL+1-NUP)+fsl_net_aerad(NL+1-NUP)
+          ELSE IF (LUPCALL) THEN
+            DFCUT(ICSPL)=fir_net_aerad(NL+1-NUP)
+     &                  +fsl_net_aerad(NL+1-NUP)-FCUT(ICSPL)
+          ENDIF
+
+          ELSE
+C           RTSPLITCHK: the upper call against the full one.
+            DO LD=1,NUP
+              L=NL+1-LD
+              SPERRC=ABS(htlw(l+1)+htsw(l+1)-htnet(ihem,jh_priv,i,ld))
+              IF (SPERRC.NE.SPERRC) SPERRC=1.0E30
+              SPERR=MAX(SPERR,SPERRC)
+              SPHMX=MAX(SPHMX,ABS(htnet(ihem,jh_priv,i,ld)))
+            ENDDO
+          ENDIF
+ 850      CONTINUE
 
         ENDDO
 !$OMP   END DO
 !$OMP   END PARALLEL
 
  900  CONTINUE
+
+      IF (LSPCHK .AND. LSAVCUT) WRITE(*,'(A,I9,A,2ES12.3)')
+     &  ' RTSPLITCHK kount',KOUNT,
+     &  ': largest error, largest heating (K/day)', SPERR, SPHMX
+
+C     Debug only, no effect on the model: with RTDIAG set in the
+C     environment, print the T extremes (K) the RT saw in levels 1-5
+C     and where the minimum is (hemisphere, latitude row, lon, level).
+      IF (.NOT.LRDCHK) THEN
+        CALL GET_ENVIRONMENT_VARIABLE('RTDIAG',STATUS=IRDST)
+        LRDIAG=(IRDST.EQ.0)
+        LRDCHK=.TRUE.
+      ENDIF
+      IF (LRDIAG .AND. .NOT.L1COLRT) THEN
+        RDTMN=1.0E30
+        RDTMX=-1.0E30
+        DO IRDH=1,NHEM
+          DO IRDJ=1,JG
+            DO IRDI=1,MG
+              DO IRDL=1,5
+                RDT=TG_forrad(IRDI+(IRDH-1)*MGPP,IRDL,IRDJ)*CT
+                IF (RDT.LT.RDTMN .OR. RDT.NE.RDT) THEN
+                  RDTMN=RDT
+                  IRDMN=(/IRDH,IRDJ,IRDI,IRDL/)
+                ENDIF
+                IF (RDT.GT.RDTMX) THEN
+                  RDTMX=RDT
+                  IRDMX=(/IRDH,IRDJ,IRDI,IRDL/)
+                ENDIF
+              ENDDO
+            ENDDO
+          ENDDO
+        ENDDO
+        WRITE(*,'(A,I9,2F10.1,A,4I4,A,4I4)')
+     &    ' RTDIAG kount,Tmin,Tmax(L1-5)', KOUNT, RDTMN, RDTMX,
+     &    '  min at hem,jrow,lon,lev', IRDMN, '  max at', IRDMX
+C       Flux change at the cut that the deep heating does not include:
+C       area mean and rms (W/m2).
+        IF (LUPCALL) THEN
+          DFSUM=0.0
+          SPERR=0.0
+          DFWT=0.0
+          DO IRDH=1,NHEM
+            DO IRDJ=1,JG
+              DO IRDI=1,MG
+                RDT=DFCUT(((IRDH-1)*JG+IRDJ-1)*MG+IRDI)
+                DFSUM=DFSUM+COS(ALAT(IRDJ)*PI/180.)*RDT
+                SPERR=SPERR+COS(ALAT(IRDJ)*PI/180.)*RDT**2
+                DFWT=DFWT+COS(ALAT(IRDJ)*PI/180.)
+              ENDDO
+            ENDDO
+          ENDDO
+          WRITE(*,'(A,I9,2ES12.3)') ' RTSPLIT kount, flux mismatch '//
+     &      'at cut: mean, rms', KOUNT, DFSUM/DFWT, SQRT(SPERR/DFWT)
+        ENDIF
+        FLUSH(6)
+      ENDIF
 
       RETURN
       END

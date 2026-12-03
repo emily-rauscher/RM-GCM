@@ -25,6 +25,7 @@
 !    * ****************************************************************
 !
       use corrkmodule, only : MINWNOSTEL
+      use rtsplit, only : NLRT, NDRT, LUPRT, ICRT, IBRT, CUTLW, CUTSW
       include 'rcommons.h'
 
       INTEGER LLA, LLS, JDBLE, JDBLEDBLE, JN, JN2, iblackbody_above, ISL, IR, IRS
@@ -50,7 +51,7 @@
       integer solar_calculation_indexer
 
       U1I(:) = 0.
-      EF(:,:) = 0.0
+      EF(:,1:2*NDRT) = 0.0
       !  WRITE(*,*), 'solar_calculation_indexer', solar_calculation_indexer, 'LLA', LLA
        DO 10 L    =  solar_calculation_indexer,LLA
           if( L .LE. NKGAUSS )then
@@ -67,7 +68,7 @@
 
 
 !
-       DO 14 J          =  1,NLAYER
+       DO 14 J          =  1,NLRT
           DO 14 L       =  solar_calculation_indexer,NKGAUSS
 !            THESE ARE FOR TWO STREAM AND HEMISPHERIC MEANS
              B1(L,J)    =  0.5*U1I(L)*(2. - W0(L,J)*(1. + G0(L,J)))
@@ -81,7 +82,7 @@
              EM2(L,J)   =  GAMI(L,J) - EE1(L,J)       !e4
   14  CONTINUE
 
-      DO 15 J = 1,NDBL
+      DO 15 J = 1,NDRT
           DO 15 L = NKGAUSS+1,NBATCH
 !            THESE ARE FOR TWO STREAM AND HEMISPHERIC MEANS
              B1(L,J)      =  0.5*U1I(L)*(2. - W0(L,J)*(1. + G0(L,J)))
@@ -138,20 +139,29 @@
 
 
 
+C     Upper call (rtsplit.f): the floor is the deep atmosphere.
+      IF (LUPRT) THEN
+         DO L = solar_calculation_indexer,NKGAUSS
+            RSFX(L) = CUTSW(L,1,IBRT,ICRT)
+         ENDDO
+         DO L = NKGAUSS+1,NBATCH
+            RSFX(L) = CUTLW(L-NKGAUSS,1,IBRT,ICRT)
+         ENDDO
+      ENDIF
       DO 20 L        = solar_calculation_indexer,NKGAUSS
          AF(L,1)     = 0.0
          BF(L,1)     = EL1(L,1)
          EF(L,1)     = -EM1(L,1)
-         AF(L,JDBLE) = EL1(L,NLAYER)-RSFX(L)*EL2(L,NLAYER)
-         BF(L,JDBLE) = EM1(L,NLAYER)-RSFX(L)*EM2(L,NLAYER)
+         AF(L,JDBLE) = EL1(L,NLRT)-RSFX(L)*EL2(L,NLRT)
+         BF(L,JDBLE) = EM1(L,NLRT)-RSFX(L)*EM2(L,NLRT)
          EF(L,JDBLE) = 0.0
   20  CONTINUE
       DO 21 L        = NKGAUSS+1,NBATCH
          AF(L,1)     = 0.0
          BF(L,1)     = EL1(L,1)
          EF(L,1)     = -EM1(L,1)
-         AF(L,JDBLEDBLE) = EL1(L,NDBL)-RSFX(L)*EL2(L,NDBL)
-         BF(L,JDBLEDBLE) = EM1(L,NDBL)-RSFX(L)*EM2(L,NDBL)
+         AF(L,JDBLEDBLE) = EL1(L,NDRT)-RSFX(L)*EL2(L,NDRT)
+         BF(L,JDBLEDBLE) = EM1(L,NDRT)-RSFX(L)*EM2(L,NDRT)
          EF(L,JDBLEDBLE) = 0.0
   21  CONTINUE
 
