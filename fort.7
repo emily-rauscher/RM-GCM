@@ -95,12 +95,19 @@ LDYELOGN        = T,
 LBENCH          = F,
 ! Single-column RT: T runs the RT once for the RESTTT column (&INPRSIJ) at
 ! stellar zenith angle ZEN1COL (degrees), writes rt1col.txt and
-! rt1col_bands.txt, and stops. Needs LRSTRT=F and LDYERAD=F.
+! rt1col_bands.txt, and stops. Needs LRSTRT=F and LDYERAD=F. With
+! L1DZENITH=T (&INSIMPRAD) the column is planet-average instead (SOLC/4
+! along mu=1/sqrt(3)) and ZEN1COL is not used.
 L1COLRT         = F,
 ZEN1COL         = 0.0,
 ! Directory holding CLOUD_DATA/ and the corr-k band sets (11bands/, ...),
 ! absolute or relative to the run directory. Default '../'.
-DATA_DIR        = '../'
+DATA_DIR        = '../',
+! Snapshot files: NSNAPORB over the last orbit (fort.26xx/50xx/64xx, max
+! 100), NSNAPRUN over the whole run (fort.27xx/70xx/90xx, max 2000; plus
+! one of the initial state); 0 = off
+NSNAPORB        = 90,
+NSNAPRUN        = 100
 /
 &INMAG
  LBDRAG = F,
@@ -156,6 +163,8 @@ STTEMP2=3357
  /
  &INPRSIJ
  TFRC   = 0.0,0.0,0.0,47*0,
+ ! T: TFRC damps only the eddies (zonal wavenumber > 0), not the zonal-mean wind
+ LTFRCEDDY = F,
  RESTIM  = 50*1e30,
  RESTTT = 847.0,
  842.7,
@@ -247,6 +256,8 @@ STTEMP2=3357
  HAZES           = F,
  HAZETYPE        = 'soot',
  PICKET_FENCE_CLOUDS = T,
+ ! Cloud species abundances, always SOLAR values: the model scales them by
+ ! 10**METALLICITY (MTLX is a separate optical-depth factor)
  MOLEF = 0.0,0.0,0.0,0.0,0.0,0.0,1.745e-5,0.0,0.0,0.0,0.0,0.0,0.0
  !MOLEF = 1.23e-7,0.0,0.0,0.0,4.4e-7,3.26e-5,1.745e-5,9.56e-9,0.0,0.0,1.99e-6,7.83e-8,1.385e-6,
  AERLAYERS       = 50,

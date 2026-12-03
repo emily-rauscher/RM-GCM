@@ -6,11 +6,13 @@
 
       SUBROUTINE IGCM3_SUB
       use tracerclds, only : NDYERAD, KSLOTRAD, LDYERAD, TRAG_forrad,
-     &                       QDYE, LBENCH, L1COLRT, T1COL
+     &                       QDYE
       use dyegrid, only : DYE_START, DYEADV, DYE_RSWRITE
 C     Cloud settings (zeroed below when AEROSOLS=F).
       use cloudsettings, only : PI0AERSW, ASYMSW, EXTFACTLW, PI0AERLW,
      &                          ASYMLW
+C     Run-wide options: snapshot counts, benchmark and single-column modes.
+      use runopts, only : NSNAPORB, NSNAPRUN, LBENCH, L1COLRT, T1COL
 C!$ use omp_lib
 C**********************************************************************
 C                    IGCM3_1
@@ -396,14 +398,14 @@ C     TK modified to play nice with restart runs
       IFTOUT=5000
       ISFOUT=6400
 C     Second snapshot series: the same three files XSECT2 writes,
-C     copied every NSNAP steps for the whole run rather than 90 times
-C     in the last orbit like ITSOUT above. fort.27xx 3D, fort.70xx
+C     copied every NSNAP steps for the whole run (NSNAPRUN times) rather
+C     than NSNAPORB times in the last orbit like ITSOUT above. fort.27xx 3D, fort.70xx
 C     surface pressure, fort.90xx fluxes. Each snapshot takes one unit
 C     from each counter, and the ranges must not run into the next base
 C     in use (2700->5000, 7000->9000), so keep KTOTAL/NSNAP <= 2000.
 C     At least 1: a run under 100 steps (e.g. a benchmark) would
 C     otherwise get NSNAP=0 and MOD(KOUNT,NSNAP) divides by zero.
-      NSNAP=MAX(KRUN/100,1)
+      NSNAP=MAX(KRUN/MAX(NSNAPRUN,1),1)
       ITSOUT2=2700
       IFTOUT2=7000
       ISFOUT2=9000
@@ -871,15 +873,17 @@ CC      call plotfields(0)
       ENDIF
 C     ER modif for 90 outputs during last orbit of planet. Neither this
 C     nor the NSNAP series below is written in benchmark mode (LBENCH).
-      IF (.NOT.LBENCH .AND. KOUNT.GT.(KTOTAL-ABS(PORB)*ITSPD)) THEN       ! Note: if porb=0, won't do this
-         CALL FINALORB(KOUNT,KTOTAL,ABS(PORB*ITSPD),ITSOUT,IFTOUT,ISFOUT)
+      IF (.NOT.LBENCH .AND. NSNAPORB.GT.0 .AND.
+     &    KOUNT.GT.(KTOTAL-ABS(PORB)*ITSPD)) THEN       ! Note: if porb=0, won't do this
+         CALL FINALORB(KOUNT,KTOTAL,ABS(PORB*ITSPD),ITSOUT,IFTOUT,ISFOUT,
+     &                 NSNAPORB)
       ENDIF
 C     Additional whole-run snapshot series (fort.27xx/70xx/90xx), every
 C     NSNAP timesteps. Independent of the FINALORB series above; during
 C     the last orbit both may fire on the same step, which just means
 C     XSECT2 runs twice that step (it REWINDs fort.26/50/64 each call,
 C     so both copies still get current data).
-      IF (.NOT.LBENCH .AND. MOD(KOUNT,NSNAP).EQ.0) THEN
+      IF (.NOT.LBENCH .AND. NSNAPRUN.GT.0 .AND. MOD(KOUNT,NSNAP).EQ.0) THEN
          CALL XSECT2
          CALL FILECOPY(ITSOUT2,IFTOUT2,ISFOUT2)
          ITSOUT2=ITSOUT2+1

@@ -33,7 +33,7 @@
 !     both p_ and t_ pass begin at the top and go down.
 
       use corrkmodule, only: MINWNOSTEL, WNO_EDGES
-      use tracerclds, only : L1COLRT, ZEN1COL
+      use runopts, only : L1COLRT, ZEN1COL
       include 'rcommons.h'
 
       INTEGER LLA, LLS, JDBLE, JDBLEDBLE, JN, JN2, iblackbody_above, ISL, IR, IRS,kount

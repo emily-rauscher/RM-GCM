@@ -52,7 +52,7 @@
      &                           NCLD => NCLOUDS
           use cloudtables
 !         CLOUD_DATA/ lives in the fort.7 data directory, DATA_DIR.
-          use datapaths, only : DATA_DIR
+          use runopts, only : DATA_DIR
           use cloudsettings, only : HAZES, HAZETYPE
           implicit none
           save

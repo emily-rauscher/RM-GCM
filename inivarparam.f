@@ -5,10 +5,10 @@ C**********************************************************
       use tracerclds, only : ADYE, RHODYE, PDYEFIX, PDYEUPPER,
      &                       TRELAXORB, KDYERAD, KDYESPEC, LDYERAD,
      &                       KDYEMODE, TCONDDYE, TEVAPDYE, LDYEFIX,
-     &                       LBENCH, PDYEBUD, NDYEBUD,
-     &                       L1COLRT, ZEN1COL, NPAIRMX, NDYERAD,
+     &                       PDYEBUD, NDYEBUD, NPAIRMX, NDYERAD,
      &                       KSLOTRAD, ISPRAD, LDYELOGN
-      use datapaths, only : DATA_DIR
+      use runopts, only : DATA_DIR, NSNAPORB, NSNAPRUN, LBENCH,
+     &                    L1COLRT, ZEN1COL
 C-----------------------------------------------------------------------  
 C     Subroutine to initialise various model parameters            
 C-----------------------------------------------------------------------  
@@ -94,7 +94,8 @@ C      the dyes are vapour/solid pairs and KDYERAD must be a solid slot.
      & ADYE, PDYEFIX, PDYEUPPER, TRELAXORB,
      & LDYERAD, KDYERAD, KDYESPEC,
      & KDYEMODE, TCONDDYE, TEVAPDYE, LDYEFIX, LBENCH,
-     & PDYEBUD, NDYEBUD, L1COLRT, ZEN1COL, LDYELOGN, DATA_DIR
+     & PDYEBUD, NDYEBUD, L1COLRT, ZEN1COL, LDYELOGN, DATA_DIR,
+     & NSNAPORB, NSNAPRUN
 
        NAMELIST/INMAG/ LBDRAG,BFIELD,TDRAG_MIN,RAMPUP
 
@@ -132,6 +133,8 @@ C      Negative means "same as TCONDDYE", resolved after the read.
        TEVAPDYE=-1.0
 
        DATA_DIR='../'
+       NSNAPORB=90
+       NSNAPRUN=100
 
        READ (7,INVARPARAM)
        IF (TEVAPDYE.LT.0.0) TEVAPDYE=TCONDDYE
@@ -141,6 +144,16 @@ C      means the run directory itself.
        IF (DATA_DIR(LEN_TRIM(DATA_DIR):LEN_TRIM(DATA_DIR)) .NE. '/')
      &    DATA_DIR=TRIM(DATA_DIR)//'/'
        WRITE(*,'(2A)') ' Input data directory (DATA_DIR): ', TRIM(DATA_DIR)
+C      Snapshot counts: the fort.26xx/50xx/64xx units must stay below
+C      2700 and the fort.27xx ones below 5000.
+       IF (NSNAPORB.LT.0 .OR. NSNAPORB.GT.100) THEN
+          WRITE(*,*) 'INIVARPARAM: NSNAPORB must be 0-100:', NSNAPORB
+          STOP 'NSNAPORB out of range'
+       ENDIF
+       IF (NSNAPRUN.LT.0 .OR. NSNAPRUN.GT.2000) THEN
+          WRITE(*,*) 'INIVARPARAM: NSNAPRUN must be 0-2000:', NSNAPRUN
+          STOP 'NSNAPRUN out of range'
+       ENDIF
        WRITE(2,INVARPARAM)
 
 C      Single-column RT: its clouds come from the condensation curve, as
