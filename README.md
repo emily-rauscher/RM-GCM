@@ -11,7 +11,7 @@ http://www.met.reading.ac.uk/~mike/dyn_models/igcm/
 
 This Intermediate General Circulation Model (igcm) code was modified by Menou and Rauscher,
 as described in Menou & Rauscher (2009). It is currently a psuedo-spectral model that solves
-the primitive equations and impliments a double-gray radiation scheme.  
+the primitive equations and implements a double-gray radiation scheme.  
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 -----------------------------------------------
 1. HOW TO COMPILE & RUN THE CODE
