@@ -201,6 +201,12 @@ C     Fraction of the stellar constant the column absorbs (picket Teff).
       END DO
 
       TT(1)=((T(1)-TT(2))/log(pr(1)/P_PASS(2)))*log(P_PASS(1)/pr(1))+T(1)
+C     The linear extrapolation goes negative once the top layer is much
+C     colder than the layer below it.
+      IF (TT(1) .LT. 1.0) THEN
+          TT(1) = T(1) * (P_PASS(1)/pr(1)) **
+     &            (log(T(2)/T(1))/log(pr(2)/pr(1)))
+      ENDIF
 
       TT(NLAYER) = T(NVERT) * ((P_PASS(NLAYER)*10)/(pr(NVERT)*10.0)) **
      &             (log(T(NVERT)/T(NVERT-1))/log((pr(NVERT)*10.0)/(pr(NVERT-1)*10.0)))
